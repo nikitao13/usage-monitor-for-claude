@@ -238,7 +238,18 @@ pip list --outdated
 
 ## 9. GitHub Actions
 
-GitHub disables Actions on new forks. Leave upstream's workflows (`stale`, `winget`, `winget-watch`) disabled. They publish to WinGet and watch upstream's package, and are not meant for this fork. The fork has no sync workflow - sync by hand with this page.
+GitHub disables Actions on new forks. Leave upstream's workflows (`stale`, `winget`, `winget-watch`) disabled. They publish to WinGet and watch upstream's package, and are not meant for this fork.
+
+The one workflow that runs here is `upstream-sync.yml` (script: `.github/scripts/upstream-sync.sh`). Every Monday 06:00 UTC, and on demand from the Actions tab, it fetches upstream and:
+
+- does nothing if `claude-themed-ui` already contains upstream's tip;
+- otherwise merges `upstream/main` into a new `sync/upstream-<sha>` branch and opens a PR into `claude-themed-ui`. The PR title starts with `[security review]` when the merge touches the files listed in section 4;
+- if the merge conflicts, files an issue listing the conflicted files instead. Resolve it by hand with section 6;
+- once `claude-themed-ui` contains upstream's tip, fast-forwards `main` to it on the next run. So `main` trails upstream until you have merged the sync PR, which keeps section 4's "review before `main` moves" rule.
+
+The workflow lives on `claude-themed-ui`, which is the fork's default branch, because scheduled workflows only run from the default branch. A merge that changes `.github/workflows/` cannot be pushed with the workflow token, so the job files an issue and you merge it by hand. The sync PR is never merged automatically.
+
+Setup, once: Actions tab > enable Actions, then disable `stale`, `winget` and `winget-watch`; Settings > Actions > General > tick "Allow GitHub Actions to create and approve pull requests". GitHub pauses scheduled workflows after 60 days without repository activity, so check the Actions tab now and then.
 
 ## 10. Licence
 
