@@ -2,6 +2,8 @@
 
 This is an unofficial fork of [Usage Monitor for Claude](https://github.com/jens-duttke/usage-monitor-for-claude) by Jens Duttke. All credit for the app goes to the original author and its contributors. Use the [upstream repository](https://github.com/jens-duttke/usage-monitor-for-claude) for the official releases, support and bug reports. This fork is not affiliated with or endorsed by upstream.
 
+![Claude-themed detail popup](screenshot.png)
+
 ## What this fork changes
 
 - A Claude-themed detail popup: a warm dark palette and restyled layout, in `usage_monitor_for_claude/popup/theme.css` and the popup HTML/JS.
