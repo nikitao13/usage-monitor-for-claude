@@ -157,6 +157,7 @@ Files this fork changes, and how to resolve each:
 | `usage_monitor_for_claude.spec` | Keep upstream's changes and keep `theme.css` in `datas`. |
 | `tests/test_popup.py`, `tests/test_popup_js.py` | Keep upstream's tests, then re-apply the fork's test changes. |
 | `README.md` | Keep upstream's version, then re-add the fork note (the `[!NOTE]` block under the title). |
+| `screenshot.png` | Keep the fork's version (`git checkout --ours screenshot.png`, then `git add` it). |
 | `UPSTREAM_SYNC.md`, `FORK.md` | Fork-only files. They do not conflict. |
 
 `usage_monitor_for_claude/popup/popup.css` is deliberately untouched. Take upstream's version if it ever conflicts.
