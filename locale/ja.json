@@ -1,5 +1,8 @@
 {
     "popup_title": "Usage Monitor for Claude",
+    "masthead": "Claude{for}使用状況",
+    "masthead_for": "の",
+    "signed_out": "サインアウトしました。",
     "menu_show": "Claude使用状況を表示",
     "menu_quick_action": "Quick Action を実行",
     "tooltip_title": "Claude使用状況",

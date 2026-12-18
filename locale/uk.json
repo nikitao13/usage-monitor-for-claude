@@ -1,5 +1,8 @@
 {
     "popup_title": "Usage Monitor for Claude",
+    "masthead": "Використання {for} Claude",
+    "masthead_for": "для",
+    "signed_out": "Ви вийшли з системи.",
     "menu_show": "Показати використання Claude",
     "menu_quick_action": "Виконати Quick Action",
     "tooltip_title": "Використання Claude",

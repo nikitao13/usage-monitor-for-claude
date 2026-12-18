@@ -318,13 +318,13 @@ Override individual channels as RGBA arrays `[R, G, B, A]` (0-255). Unspecified 
 
 | Key | Default | Description |
 |-----|---------|-------------|
-| `bg` | `"#1e1e1e"` | Background |
-| `fg` | `"#cccccc"` | Text |
-| `fg_dim` | `"#888888"` | Dimmed text (labels, reset times) |
-| `fg_heading` | `"#ffffff"` | Section headings |
-| `fg_link` | `"#4a9eff"` | Link text (e.g. changelog) |
-| `bar_bg` | `"#333333"` | Progress bar background |
-| `bar_fg` | `"#4a9eff"` | Progress bar fill |
-| `bar_fg_warn` | `"#e05050"` | Progress bar fill when usage outpaces elapsed time, error text |
-| `bar_divider` | `"#000c"` | Time dividers on progress bars (hour marks on the session bar, midnights on weekly bars, or workday starts when an active schedule applies) |
-| `bar_marker` | `"#fffc"` | Time-position marker on progress bars |
+| `bg` | `"#23211F"` | Background |
+| `fg` | `"#EAE4D9"` | Text |
+| `fg_dim` | `"#A39A8C"` | Dimmed text (labels, reset times) |
+| `fg_heading` | `"#F6F1E7"` | Section headings |
+| `fg_link` | `"#D98567"` | Link text (e.g. changelog) |
+| `bar_bg` | `"#3A3733"` | Progress bar background |
+| `bar_fg` | `"#E7DFD1"` | Progress bar fill |
+| `bar_fg_warn` | `"#E27D5F"` | Progress bar fill when usage outpaces elapsed time, error text |
+| `bar_divider` | `"#23211F"` | Time dividers on progress bars (hour marks on the session bar, midnights on weekly bars, or workday starts when an active schedule applies) |
+| `bar_marker` | `"#D98567"` | Time-position marker on progress bars |

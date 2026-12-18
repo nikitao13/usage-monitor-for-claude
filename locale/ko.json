@@ -1,5 +1,8 @@
 {
     "popup_title": "Usage Monitor for Claude",
+    "masthead": "Claude{for} 사용량",
+    "masthead_for": "의",
+    "signed_out": "로그아웃되었습니다.",
     "menu_show": "Claude 사용량 보기",
     "menu_quick_action": "Quick Action 실행",
     "tooltip_title": "Claude 사용량",

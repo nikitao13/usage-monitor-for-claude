@@ -26,7 +26,7 @@ class StubElement {
     constructor(tag) {
         this.tagName = tag;
         this.className = '';
-        this.textContent = '';
+        this._text = '';
         this.title = '';
         this.listeners = {};
         this.disabled = false;
@@ -48,6 +48,8 @@ class StubElement {
             contains(name) { return element._classSet().has(name); },
         };
     }
+    get textContent() { return this._text + this.children.map((child) => child.textContent).join(''); }
+    set textContent(value) { this._text = String(value); this.children = []; }
     _classSet() { return new Set(this.className.split(/\s+/).filter(Boolean)); }
     addEventListener(name, callback) { this.listeners[name] = callback; }
     setAttribute(name, value) {
@@ -58,7 +60,7 @@ class StubElement {
     click() { if (this.listeners.click) this.listeners.click(); }
     appendChild(node) { node.parentNode = this; this.children.push(node); return node; }
     append(...nodes) { for (const node of nodes) this.appendChild(node); }
-    replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
+    replaceChildren(...nodes) { this.children = []; this._text = ''; this.append(...nodes); }
     remove() {
         if (this.parentNode) {
             const index = this.parentNode.children.indexOf(this);
@@ -87,6 +89,7 @@ class StubElement {
 
 globalThis.document = {
     createElement: (tag) => new StubElement(tag),
+    createTextNode: (text) => { const node = new StubElement('#text'); node._text = String(text); return node; },
     createElementNS: (_namespace, tag) => new StubElement(tag),
     getElementById: () => null,
     body: new StubElement('body'),
@@ -108,6 +111,7 @@ function makeEntry(overrides) {
 // Full element set for the scenarios that drive updateData() end to end.
 function makeEls() {
     const names = [
+        'mastLine', 'noticeSection', 'noticeHeading', 'noticeText',
         'accountSection', 'emailRow', 'emailValue', 'planRow', 'planValue',
         'usageSection', 'headingUsage', 'usageBars',
         'extraSection', 'extraSpent', 'extraPct', 'extraBarContainer', 'extraFill', 'extraBalance',
@@ -127,6 +131,12 @@ function makeChart(overrides) {
 function chartPaths(entryElement) {
     return entryElement.querySelector('.forecast-chart').children.filter((child) => child.tagName === 'path')
         .map((child) => ({ class: child.className, d: child.getAttribute('d') }));
+}
+
+// Serialize a stub subtree: a text node becomes its string, an element [tag, ...children].
+function tree(node) {
+    if (node.tagName === '#text') return node.textContent;
+    return [node.tagName, ...(node._text ? [node._text] : []), ...node.children.map(tree)];
 }
 
 function makeExtra(overrides) {
@@ -344,6 +354,231 @@ updateUsageBars([makeEntry({ chart: makeChart({ actual: [[0, 0], [0.5, 50]], mea
 console.log(JSON.stringify(chartPaths(els.usageBars.children[0]).map((path) => path.class)));
 ''')
         self.assertEqual(result, ['assumed', 'projection'])
+
+
+@unittest.skipUnless(_NODE, 'Node.js not available')
+class TestMasthead(unittest.TestCase):
+    """Tests for the serif title and the account line under it."""
+
+    def test_title_emphasizes_the_placeholder_word(self):
+        result = _run_scenario("""
+const title = document.createElement('span');
+renderTitle(title, { title: 'Usage Monitor for Claude', masthead: 'Usage {for} Claude', masthead_for: 'for' });
+console.log(JSON.stringify({ tree: tree(title), text: title.textContent }));
+""")
+        self.assertEqual(result, {'tree': ['span', 'Usage ', ['em', 'for'], ' Claude'], 'text': 'Usage for Claude'})
+
+    def test_title_without_placeholder_is_plain_text(self):
+        """A translation whose word order cannot take the split keeps a plain title."""
+        result = _run_scenario("""
+const title = document.createElement('span');
+renderTitle(title, { title: 'X', masthead: 'Claude-Nutzung', masthead_for: 'fuer' });
+console.log(JSON.stringify(tree(title)));
+""")
+        self.assertEqual(result, ['span', 'Claude-Nutzung'])
+
+    def test_title_falls_back_to_full_title_without_masthead_keys(self):
+        result = _run_scenario("""
+const title = document.createElement('span');
+renderTitle(title, { title: 'Usage Monitor for Claude' });
+console.log(JSON.stringify(tree(title)));
+""")
+        self.assertEqual(result, ['span', 'Usage Monitor for Claude'])
+
+    def test_account_line_shows_email_and_bold_plan(self):
+        result = _run_scenario("""
+els = makeEls();
+updateData({ profile: { email: 'a@b.c', plan: 'Max', plan_details: 'Tier X' }, usage: [], extra: null, installations: [], status: null });
+console.log(JSON.stringify({
+    tree: tree(els.mastLine), display: els.mastLine.style.display, tooltip: els.mastLine.children[2].title,
+}));
+""")
+        self.assertEqual(result, {
+            'tree': ['div', 'a@b.c', ' \u00b7 ', ['b', 'Max']], 'display': '', 'tooltip': 'Tier X',
+        })
+
+    def test_account_line_drops_missing_parts_and_separator(self):
+        result = _run_scenario("""
+els = makeEls();
+updateData({ profile: { email: '', plan: 'Max' }, usage: [], extra: null, installations: [], status: null });
+const planOnly = tree(els.mastLine);
+updateData({ profile: { email: 'a@b.c', plan: '' }, usage: [], extra: null, installations: [], status: null });
+console.log(JSON.stringify({ planOnly, emailOnly: tree(els.mastLine) }));
+""")
+        self.assertEqual(result, {'planOnly': ['div', ['b', 'Max']], 'emailOnly': ['div', 'a@b.c']})
+
+    def test_account_line_hidden_without_profile_and_in_compact_view(self):
+        result = _run_scenario("""
+els = makeEls();
+updateData({ profile: null, usage: [], extra: null, installations: [], status: null });
+const noProfile = els.mastLine.style.display;
+popupPinned = true;
+compactHide = ['account'];
+updateData({ profile: { email: 'a@b.c', plan: 'Max' }, usage: [], extra: null, installations: [], status: null });
+const compact = els.mastLine.style.display;
+popupPinned = false;
+updateData({ profile: { email: 'a@b.c', plan: 'Max' }, usage: [], extra: null, installations: [], status: null });
+console.log(JSON.stringify({ noProfile, compact, unpinned: els.mastLine.style.display }));
+""")
+        self.assertEqual(result, {'noProfile': 'none', 'compact': 'none', 'unpinned': ''})
+
+
+@unittest.skipUnless(_NODE, 'Node.js not available')
+class TestPercentFigures(unittest.TestCase):
+    """Tests for the percent sign set apart as a superscript."""
+
+    def test_bar_figure_has_superscript_sign_on_create_and_update(self):
+        result = _run_scenario("""
+updateUsageBars([makeEntry({ pct_text: '42%' })]);
+const pct = els.usageBars.children[0].querySelector('.bar-pct');
+const created = tree(pct);
+updateUsageBars([makeEntry({ pct_text: '43%' })]);
+console.log(JSON.stringify({ created, updated: tree(pct), text: pct.textContent }));
+""")
+        self.assertEqual(result, {'created': ['span', '42', ['sup', '%']], 'updated': ['span', '43', ['sup', '%']], 'text': '43%'})
+
+    def test_chart_entry_and_extra_figure_have_superscript_sign(self):
+        result = _run_scenario("""
+els = makeEls();
+translations = { forecast_now: 'Now' };
+updateData({ profile: null, usage: [makeEntry({ key: 'seven_day', pct_text: '65%', chart: makeChart() })], extra: makeExtra({ pct_text: '23%' }), installations: [], status: null });
+console.log(JSON.stringify({
+    chart: tree(els.usageBars.children[0].querySelector('.bar-pct')), extra: tree(els.extraPct),
+}));
+""")
+        self.assertEqual(result, {'chart': ['span', '65', ['sup', '%']], 'extra': ['div', '23', ['sup', '%']]})
+
+    def test_text_without_percent_sign_is_unchanged(self):
+        result = _run_scenario("""
+const element = document.createElement('span');
+setPercentText(element, 'n/a');
+console.log(JSON.stringify(tree(element)));
+""")
+        self.assertEqual(result, ['span', 'n/a'])
+
+
+@unittest.skipUnless(_NODE, 'Node.js not available')
+class TestGroupedEntries(unittest.TestCase):
+    """Tests for bars that share a reset time with an earlier entry."""
+
+    _SCENARIO = """
+const grouped = () => els.usageBars.children.map((entry) => entry.classList.contains('grouped'));
+"""
+
+    def test_entries_sharing_a_reset_text_are_grouped_after_the_first(self):
+        result = _run_scenario(self._SCENARIO + """
+updateUsageBars([
+    makeEntry({ key: 'five_hour', reset_text: 'Resets in 2h' }),
+    makeEntry({ key: 'seven_day', reset_text: 'Resets Sat' }),
+    makeEntry({ key: 'seven_day_a', reset_text: 'Resets Sat' }),
+    makeEntry({ key: 'seven_day_b', reset_text: 'Resets Sat' }),
+]);
+console.log(JSON.stringify(grouped()));
+""")
+        self.assertEqual(result, [False, False, True, True])
+
+    def test_chart_entry_is_never_grouped_but_can_open_a_group(self):
+        result = _run_scenario(self._SCENARIO + """
+translations = { forecast_now: 'Now' };
+updateUsageBars([
+    makeEntry({ key: 'seven_day_a', reset_text: 'Resets Sat' }),
+    makeEntry({ key: 'seven_day', reset_text: 'Resets Sat', chart: makeChart() }),
+    makeEntry({ key: 'seven_day_b', reset_text: 'Resets Sat' }),
+]);
+console.log(JSON.stringify(grouped()));
+""")
+        self.assertEqual(result, [False, False, True])
+
+    def test_empty_reset_text_is_never_grouped(self):
+        result = _run_scenario(self._SCENARIO + """
+updateUsageBars([makeEntry({ key: 'five_hour' }), makeEntry({ key: 'seven_day' })]);
+console.log(JSON.stringify(grouped()));
+""")
+        self.assertEqual(result, [False, False])
+
+    def test_grouping_follows_in_place_updates(self):
+        result = _run_scenario(self._SCENARIO + """
+const entries = (secondReset) => [
+    makeEntry({ key: 'five_hour', reset_text: 'Resets Sat' }),
+    makeEntry({ key: 'seven_day', reset_text: secondReset }),
+];
+updateUsageBars(entries('Resets Sat'));
+const before = grouped();
+const element = els.usageBars.children[1];
+updateUsageBars(entries('Resets Sun'));
+const apart = grouped();
+updateUsageBars(entries('Resets Sat'));
+console.log(JSON.stringify({ before, apart, again: grouped(), same: els.usageBars.children[1] === element }));
+""")
+        self.assertEqual(result, {'before': [False, True], 'apart': [False, False], 'again': [False, True], 'same': True})
+
+
+@unittest.skipUnless(_NODE, 'Node.js not available')
+class TestSignInNotice(unittest.TestCase):
+    """Tests for the sign-in notice that replaces the error text in the footer."""
+
+    _PRELUDE = """
+els = makeEls();
+translations = { signed_out: 'Signed out.', status_updated_s: 'Updated {s}s ago', status_updated: 'Updated {duration} ago',
+    status_next_update: 'Next update in {duration}', duration_s: '{s}s', duration_m: '{m}m', duration_hm: '{h}h {m}m' };
+Date.now = () => 1000 * 1000;
+globalThis.setInterval = () => 1;
+globalThis.clearInterval = () => {};
+const MESSAGE = 'CLI session expired - sign in again with: claude auth login';
+const snapshot = (status) => ({ profile: null, usage: [makeEntry({ pct_text: '17%' })], extra: makeExtra(), installations: [], status });
+"""
+
+    def test_notice_shown_with_command_in_code_and_footer_omits_error(self):
+        result = _run_scenario(self._PRELUDE + """
+updateData(snapshot({ last_success_time: 990, next_poll_time: 1050, error: MESSAGE, auth_error: true }));
+console.log(JSON.stringify({
+    visible: els.noticeSection.classList.contains('visible'), heading: els.noticeHeading.textContent,
+    text: tree(els.noticeText), footer: els.statusText.textContent, footerError: els.statusSection.classList.contains('error'),
+    stale: [els.usageSection.classList.contains('stale'), els.extraSection.classList.contains('stale')],
+}));
+""")
+        self.assertEqual(result, {
+            'visible': True, 'heading': 'Signed out.',
+            'text': ['div', 'CLI session expired - sign in again with: ', ['code', 'claude auth login']],
+            'footer': 'Updated 10s ago', 'footerError': False, 'stale': [True, True],
+        })
+
+    def test_notice_shown_for_status_without_usage(self):
+        """Without usage the error arrives as the status text; the footer stays empty."""
+        result = _run_scenario(self._PRELUDE + """
+updateData({ profile: null, usage: [], extra: null, installations: [],
+    status: { text: MESSAGE, is_error: true, auth_error: true } });
+console.log(JSON.stringify({ visible: els.noticeSection.classList.contains('visible'), footer: els.statusText.textContent }));
+""")
+        self.assertEqual(result, {'visible': True, 'footer': ''})
+
+    def test_other_errors_stay_in_the_footer_without_a_notice(self):
+        result = _run_scenario(self._PRELUDE + """
+updateData(snapshot({ last_success_time: 990, next_poll_time: 1050, error: 'Could not connect', auth_error: false }));
+console.log(JSON.stringify({
+    visible: els.noticeSection.classList.contains('visible'), footer: els.statusText.textContent,
+    footerError: els.statusSection.classList.contains('error'), stale: els.usageSection.classList.contains('stale'),
+}));
+""")
+        self.assertEqual(result, {'visible': False, 'footer': 'Updated 10s ago \u00b7 Could not connect', 'footerError': True, 'stale': False})
+
+    def test_notice_hides_again_after_signing_in(self):
+        result = _run_scenario(self._PRELUDE + """
+updateData(snapshot({ last_success_time: 990, next_poll_time: 1050, error: MESSAGE, auth_error: true }));
+updateData(snapshot({ last_success_time: 995, next_poll_time: 1050, error: null, auth_error: false }));
+console.log(JSON.stringify({
+    visible: els.noticeSection.classList.contains('visible'), footer: els.statusText.textContent,
+    stale: els.usageSection.classList.contains('stale'),
+}));
+""")
+        self.assertEqual(result, {'visible': False, 'footer': 'Updated 5s ago', 'stale': False})
+
+    def test_message_without_the_command_is_shown_whole(self):
+        result = _run_scenario(self._PRELUDE + """
+renderNotice('Please sign in.');
+console.log(JSON.stringify(tree(els.noticeText)));
+""")
+        self.assertEqual(result, ['div', 'Please sign in.'])
 
 
 _REFRESH_PRELUDE = r'''

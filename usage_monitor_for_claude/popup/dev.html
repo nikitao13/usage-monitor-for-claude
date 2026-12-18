@@ -60,6 +60,8 @@
     <button onclick="loadPreset('full')">Full data</button>
     <button onclick="loadPreset('minimal')">Minimal (next update)</button>
     <button onclick="loadPreset('error')">Error state</button>
+    <button onclick="loadPreset('auth')">Signed out</button>
+    <button onclick="loadPreset('ratelimit')">Rate limited</button>
     <button onclick="loadPreset('refreshing')">Refreshing (hours)</button>
     <button onclick="loadPreset('cooldown')">Manual refresh cooldown</button>
     <button onclick="loadPreset('loading')">Initial load</button>
@@ -70,8 +72,8 @@
 
 <script>
 const COLORS = {
-    bg: '#1e1e1e', fg: '#cccccc', fg_dim: '#888888', fg_heading: '#ffffff', fg_link: '#4a9eff',
-    bar_bg: '#333333', bar_fg: '#4a9eff', bar_fg_warn: '#e05050', bar_divider: '#000c', bar_marker: '#fffc',
+    bg: '#23211F', fg: '#EAE4D9', fg_dim: '#A39A8C', fg_heading: '#F6F1E7', fg_link: '#D98567',
+    bar_bg: '#3A3733', bar_fg: '#E7DFD1', bar_fg_warn: '#E27D5F', bar_divider: '#23211F', bar_marker: '#D98567',
 };
 
 // Available locales (filename code -> display name). Keep in sync with locale/*.json.
@@ -132,6 +134,33 @@ const PRESETS = {
         installations: [{ name: 'CLI', version: '2.1.69' }],
         status: () => ({ last_success_time: now() - 300, next_poll_time: now() + 30, refreshing: false, error: 'Could not connect to Anthropic API.' }),
     },
+    auth: {
+        profile: { email: 'user@example.com', plan: 'Max' },
+        usage: [
+            { unit: 'hour', suffix: '5hr', pct: 17, warn: false,
+              reset: { kind: 'in', duration: '3h 30m', clock: '19:00' }, dividers: [0.2, 0.4, 0.6, 0.8], marker_rel: 0.3 },
+            { unit: 'week', suffix: '7 day', pct: 51, warn: false,
+              reset: { kind: 'weekday', day: 'Sat', clock: '12:00' }, dividers: [0.143, 0.286, 0.429, 0.571, 0.714, 0.857], marker_rel: 0.62 },
+        ],
+        extra: null,
+        installations: [{ name: 'CLI', version: '2.1.69' }],
+        status: (loc) => ({ last_success_time: now() - 7500, next_poll_time: null, refreshing: false, error: loc.auth_expired, auth_error: true }),
+    },
+    ratelimit: {
+        profile: { email: 'user@example.com', plan: 'Pro' },
+        usage: [
+            { unit: 'hour', suffix: '5hr', pct: 94, warn: true,
+              reset: { kind: 'in', duration: '1h 12m', clock: '16:40' }, dividers: [0.2, 0.4, 0.6, 0.8], marker_rel: 0.76 },
+            { unit: 'week', suffix: '7 day', pct: 38, warn: false,
+              reset: { kind: 'tomorrow', clock: '08:00' }, dividers: [0.143, 0.286, 0.429, 0.571, 0.714, 0.857], marker_rel: 0.9 },
+        ],
+        extra: null,
+        installations: [],
+        status: () => ({
+            last_success_time: now() - 240, next_poll_time: now() + 2460, refreshing: false, error: 'API request failed (HTTP 429).',
+            manual_refresh_reason: 'backoff', manual_refresh_retry_at: now() + 41 * 60,
+        }),
+    },
     refreshing: {
         profile: { email: 'user@example.com', plan: 'Max (Team)' },
         usage: [
@@ -175,7 +204,7 @@ let currentPreset = 'full';
 // Map locale JSON keys onto the compact translation object popup.js expects.
 function buildTranslations(loc) {
     return {
-        title: loc.popup_title, account: loc.account, email: loc.email, plan: loc.plan,
+        title: loc.popup_title, masthead: loc.masthead, masthead_for: loc.masthead_for, signed_out: loc.signed_out, account: loc.account, email: loc.email, plan: loc.plan,
         usage: loc.usage, extra_usage: loc.extra_usage, forecast_now: loc.forecast_now,
         claude_code: loc.claude_code, changelog: loc.changelog,
         status_updated_s: loc.status_updated_s, status_updated: loc.status_updated,
@@ -249,11 +278,12 @@ function resolveData(name, loc) {
     const extra = preset.extra ? {
         pct_text: preset.extra.pct + '%',
         fill_pct: preset.extra.pct / 100,
+        has_limit: true,
         spent_text: loc.extra_usage_spent.replace('{used}', preset.extra.used).replace('{limit}', preset.extra.limit),
         balance_text: preset.extra.balance ? loc.extra_usage_balance.replace('{balance}', preset.extra.balance) : '',
     } : null;
 
-    let status = typeof preset.status === 'function' ? preset.status() : preset.status;
+    let status = typeof preset.status === 'function' ? preset.status(loc) : preset.status;
     if (status && status.staticKey) {
         status = { text: loc[status.staticKey], is_error: status.is_error, refreshing: status.refreshing };
     }

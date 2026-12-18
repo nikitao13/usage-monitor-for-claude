@@ -1,5 +1,8 @@
 {
     "popup_title": "Usage Monitor for Claude",
+    "masthead": "Usage {for} Claude",
+    "masthead_for": "for",
+    "signed_out": "Signed out.",
     "menu_show": "Show Claude Usage",
     "menu_quick_action": "Run Quick Action",
     "tooltip_title": "Claude Usage",

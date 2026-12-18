@@ -415,16 +415,16 @@ IDLE_PAUSE = _S.get('idle_pause', 300)
 IDLE_INTERVAL = _S.get('idle_interval', 900)
 
 # Popup theme
-BG = _S.get('bg', '#1e1e1e')
-FG = _S.get('fg', '#cccccc')
-FG_DIM = _S.get('fg_dim', '#888888')
-FG_HEADING = _S.get('fg_heading', '#ffffff')
-FG_LINK = _S.get('fg_link', '#4a9eff')
-BAR_BG = _S.get('bar_bg', '#333333')
-BAR_FG = _S.get('bar_fg', '#4a9eff')
-BAR_FG_WARN = _S.get('bar_fg_warn', '#e05050')
-BAR_DIVIDER = _S.get('bar_divider', '#000c')
-BAR_MARKER = _S.get('bar_marker', '#fffc')
+BG = _S.get('bg', '#23211F')
+FG = _S.get('fg', '#EAE4D9')
+FG_DIM = _S.get('fg_dim', '#A39A8C')
+FG_HEADING = _S.get('fg_heading', '#F6F1E7')
+FG_LINK = _S.get('fg_link', '#D98567')
+BAR_BG = _S.get('bar_bg', '#3A3733')
+BAR_FG = _S.get('bar_fg', '#E7DFD1')
+BAR_FG_WARN = _S.get('bar_fg_warn', '#E27D5F')
+BAR_DIVIDER = _S.get('bar_divider', '#23211F')
+BAR_MARKER = _S.get('bar_marker', '#D98567')
 
 # Tray icon colors
 ICON_LIGHT = _icon_colors('icon_light', {

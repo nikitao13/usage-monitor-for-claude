@@ -696,7 +696,7 @@ class TestSnapshotToDict(unittest.TestCase):
             installations=[], next_poll_time=1180.0,
         )
         self.assertEqual(set(result['status'].keys()), {
-            'last_success_time', 'next_poll_time', 'refreshing', 'error', 'manual_refresh_reason', 'manual_refresh_retry_at',
+            'last_success_time', 'next_poll_time', 'refreshing', 'error', 'auth_error', 'manual_refresh_reason', 'manual_refresh_retry_at',
         })
 
     def test_refresh_wait_state_preserved_without_usage(self):
@@ -731,6 +731,37 @@ class TestSnapshotToDict(unittest.TestCase):
             installations=[],
         )
         self.assertEqual(len(result['status']['error']), 120)
+
+    # -- auth_error --
+
+    def test_auth_error_for_cli_sign_in_errors(self):
+        """Both CLI sign-in messages set auth_error in both status shapes."""
+        from usage_monitor_for_claude.i18n import T
+
+        for key in ('auth_expired', 'no_token'):
+            with self.subTest(key=key, usage=False):
+                result = _snapshot_to_dict(_snap(usage={}, last_error=T[key]), installations=[])
+                self.assertTrue(result['status']['auth_error'])
+            with self.subTest(key=key, usage=True):
+                result = _snapshot_to_dict(_snap(usage={'five_hour': {'utilization': 50}}, last_error=T[key]), installations=[])
+                self.assertTrue(result['status']['auth_error'])
+
+    def test_auth_error_false_for_other_or_no_error(self):
+        """Other errors and a missing error leave auth_error false in both status shapes."""
+        for error in ('Connection failed', None):
+            for usage in ({}, {'five_hour': {'utilization': 50}}):
+                with self.subTest(error=error, usage=bool(usage)):
+                    result = _snapshot_to_dict(_snap(usage=usage, last_error=error), installations=[])
+                    self.assertIs(result['status']['auth_error'], False)
+
+    def test_auth_error_uses_untruncated_error(self):
+        """A sign-in message longer than the status cut-off is still recognised."""
+        from usage_monitor_for_claude.i18n import T
+
+        with patch.dict(T, {'auth_expired': 'a' * 150}):
+            result = _snapshot_to_dict(_snap(usage={}, last_error='a' * 150), installations=[])
+        self.assertTrue(result['status']['auth_error'])
+        self.assertEqual(len(result['status']['text']), 120)
 
     # -- top-level dict structure --
 
@@ -782,6 +813,9 @@ class TestInitConfig(unittest.TestCase):
         config = _init_config(_snap())
         t = config['t']
         self.assertEqual(t['title'], T['popup_title'])
+        self.assertEqual(t['masthead'], T['masthead'])
+        self.assertEqual(t['masthead_for'], T['masthead_for'])
+        self.assertEqual(t['signed_out'], T['signed_out'])
         self.assertEqual(t['account'], T['account'])
         self.assertEqual(t['email'], T['email'])
         self.assertEqual(t['plan'], T['plan'])

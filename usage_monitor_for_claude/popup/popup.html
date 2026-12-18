@@ -3,15 +3,24 @@
 <head>
 <meta charset="utf-8">
 <link rel="stylesheet" href="popup.css">
+<link rel="stylesheet" href="theme.css">
 </head>
 <body>
 <header>
-    <span id="title"></span>
+    <div class="masthead">
+        <span id="title"></span>
+        <span id="mastLine"></span>
+    </div>
     <div class="window-controls">
         <button type="button" id="pinBtn" aria-pressed="false"><svg viewBox="0 0 16 16"><path fill="currentColor" d="M5 2h6v2l-1 1v3l3 3v1H9v3H7v-3H3v-1l3-3V5L5 4z"/></svg></button>
         <button type="button" id="closeBtn" aria-label="Close">&times;</button>
     </div>
 </header>
+
+<section id="noticeSection">
+    <span id="noticeHeading"></span>
+    <p id="noticeText"></p>
+</section>
 
 <section id="accountSection">
     <h2 id="headingAccount"></h2>

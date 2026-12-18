@@ -1,5 +1,8 @@
 {
     "popup_title": "Usage Monitor for Claude",
+    "masthead": "Claude {for} उपयोग",
+    "masthead_for": "के लिए",
+    "signed_out": "साइन आउट हो गया।",
     "menu_show": "Claude उपयोग दिखाएं",
     "menu_quick_action": "Quick Action चलाएँ",
     "tooltip_title": "Claude उपयोग",

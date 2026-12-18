@@ -225,6 +225,7 @@ def _snapshot_to_dict(
             'error': snap.last_error[:120] if snap.last_error else None,
         }
     status['refreshing'] = snap.refreshing
+    status['auth_error'] = snap.last_error in (T['auth_expired'], T['no_token'])
     status['manual_refresh_reason'] = snap.manual_refresh_reason
     status['manual_refresh_retry_at'] = snap.manual_refresh_retry_at
 
@@ -245,7 +246,8 @@ def _init_config(snap: CacheSnapshot, next_poll_time: float | None = None) -> di
             'bar_bg': BAR_BG, 'bar_fg': BAR_FG, 'bar_fg_warn': BAR_FG_WARN, 'bar_divider': BAR_DIVIDER, 'bar_marker': BAR_MARKER,
         },
         't': {
-            'title': T['popup_title'], 'account': T['account'], 'email': T['email'], 'plan': T['plan'],
+            'title': T['popup_title'], 'masthead': T['masthead'], 'masthead_for': T['masthead_for'], 'signed_out': T['signed_out'],
+            'account': T['account'], 'email': T['email'], 'plan': T['plan'],
             'usage': T['usage'], 'extra_usage': T['extra_usage'], 'forecast_now': T['forecast_now'],
             'claude_code': T['claude_code'], 'changelog': T['changelog'],
             'refresh': T['refresh'],

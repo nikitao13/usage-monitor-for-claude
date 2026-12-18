@@ -26,7 +26,7 @@ function init(config) {
 
     translations = config.t;
     compactHide = config.compact_hide || [];
-    document.getElementById('title').textContent = translations.title;
+    renderTitle(document.getElementById('title'), translations);
     document.getElementById('headingAccount').textContent = translations.account;
     document.getElementById('labelEmail').textContent = translations.email;
     document.getElementById('labelPlan').textContent = translations.plan;
@@ -45,6 +45,10 @@ function init(config) {
     document.getElementById('appVersion').textContent = config.app_version;
 
     els = {
+        mastLine: document.getElementById('mastLine'),
+        noticeSection: document.getElementById('noticeSection'),
+        noticeHeading: document.getElementById('noticeHeading'),
+        noticeText: document.getElementById('noticeText'),
         accountSection: document.getElementById('accountSection'),
         emailRow: document.getElementById('emailRow'),
         emailValue: document.getElementById('emailValue'),
@@ -67,6 +71,90 @@ function init(config) {
 
     updateData(config.data);
     requestAnimationFrame(() => document.body.classList.add('open'));
+}
+
+/**
+ * Fill the masthead title from the localized template.
+ *
+ * `masthead` holds a `{for}` placeholder that becomes an emphasized word
+ * (`masthead_for`).  Without a template, or without the placeholder, the title
+ * is plain text, falling back to the full localized `title`.
+ */
+function renderTitle(element, t) {
+    const template = t.masthead;
+    if (!template) {
+        element.textContent = t.title;
+        return;
+    }
+    const at = template.indexOf('{for}');
+    if (at < 0) {
+        element.textContent = template;
+        return;
+    }
+    const emphasis = document.createElement('em');
+    emphasis.textContent = t.masthead_for || '';
+    element.replaceChildren(
+        document.createTextNode(template.slice(0, at)),
+        emphasis,
+        document.createTextNode(template.slice(at + '{for}'.length)),
+    );
+}
+
+/**
+ * Fill the masthead line with the account: "email · <b>plan</b>".
+ *
+ * An empty email or plan drops its part together with the separator.
+ */
+function renderMastLine(element, profile) {
+    const parts = [];
+    if (profile.email) {
+        parts.push(document.createTextNode(profile.email));
+    }
+    if (profile.plan) {
+        const plan = document.createElement('b');
+        plan.textContent = profile.plan;
+        plan.title = profile.plan_details || '';
+        parts.push(plan);
+    }
+    if (parts.length === 2) {
+        parts.splice(1, 0, document.createTextNode(' \u00b7 '));
+    }
+    element.replaceChildren(...parts);
+}
+
+/**
+ * Show a percentage figure with a trailing "%" set apart as a superscript.
+ *
+ * A value without a trailing "%" is shown unchanged.
+ */
+function setPercentText(element, text) {
+    if (!text.endsWith('%')) {
+        element.textContent = text;
+        return;
+    }
+    const sign = document.createElement('sup');
+    sign.textContent = '%';
+    element.replaceChildren(document.createTextNode(text.slice(0, -1)), sign);
+}
+
+/**
+ * Show the sign-in notice, wrapping the literal command in <code>.
+ *
+ * @param {string} message - The CLI sign-in error as sent by Python.
+ */
+function renderNotice(message) {
+    const command = 'claude auth login';
+    els.noticeHeading.textContent = translations.signed_out || '';
+    const at = message.indexOf(command);
+    if (at < 0) {
+        els.noticeText.textContent = message;
+        return;
+    }
+    const code = document.createElement('code');
+    code.textContent = command;
+    els.noticeText.replaceChildren(...[message.slice(0, at), code, message.slice(at + command.length)]
+        .map((part) => (typeof part === 'string' ? (part ? document.createTextNode(part) : null) : part))
+        .filter(Boolean));
 }
 
 function setupRefreshButton() {
@@ -223,6 +311,10 @@ function updateData(data) {
     const hasProfile = !!data.profile;
     const accountVisible = hasProfile && !compactHidden('account');
     els.accountSection.classList.toggle('visible', accountVisible);
+    els.mastLine.style.display = accountVisible ? '' : 'none';
+    if (accountVisible) {
+        renderMastLine(els.mastLine, data.profile);
+    }
     if (hasProfile) {
         els.emailValue.textContent = data.profile.email;
         els.emailRow.style.display = data.profile.email ? '' : 'none';
@@ -244,7 +336,7 @@ function updateData(data) {
     if (hasExtra) {
         els.extraSpent.textContent = data.extra.spent_text;
         els.extraPct.style.display = data.extra.has_limit ? '' : 'none';
-        els.extraPct.textContent = data.extra.pct_text;
+        setPercentText(els.extraPct, data.extra.pct_text);
         els.extraBarContainer.style.display = data.extra.has_limit ? '' : 'none';
         els.extraFill.style.width = `${data.extra.fill_pct * 100}%`;
         els.extraBalance.textContent = data.extra.balance_text || '';
@@ -290,6 +382,7 @@ function updateStatus(status) {
         statusState = {};
         renderRefreshButton();
         els.statusSection.classList.remove('visible');
+        els.noticeSection.classList.remove('visible');
         return;
     }
 
@@ -302,15 +395,30 @@ function updateStatus(status) {
         nextPollTime: status.next_poll_time,
         refreshing: status.refreshing,
         error: status.error,
+        authError: !!status.auth_error,
         text: status.text,
         isError: status.is_error,
         manualRefreshReason: status.manual_refresh_reason,
         manualRefreshRetryAt: status.manual_refresh_retry_at,
     };
-    els.statusSection.classList.toggle('error', !!(status.error || status.is_error));
+    els.statusSection.classList.toggle('error', !!(status.error || status.is_error) && !status.auth_error);
+    updateNotice(status);
     tickStatusText();
     if (status.last_success_time !== undefined || status.manual_refresh_retry_at) {
         textTimerId = setInterval(tickStatusText, 1000);
+    }
+}
+
+/**
+ * Show the sign-in notice while the snapshot carries the CLI sign-in error.
+ *
+ * The notice replaces the error in the footer; any other error stays there.
+ */
+function updateNotice(status) {
+    const message = status.auth_error ? (status.error || status.text || '') : '';
+    els.noticeSection.classList.toggle('visible', !!message);
+    if (message) {
+        renderNotice(message);
     }
 }
 
@@ -324,14 +432,14 @@ function updateStatus(status) {
 function tickStatusText() {
     renderRefreshButton();
     if (typeof statusState.lastSuccessTime !== 'number') {
-        els.statusText.textContent = statusState.text || '';
+        els.statusText.textContent = statusState.authError ? '' : (statusState.text || '');
         els.statusText.title = statusState.isError ? els.statusText.textContent : '';
         return;
     }
 
     const now = Date.now() / 1000;
     const secondsAgo = Math.max(0, Math.floor(now - statusState.lastSuccessTime));
-    const isStale = !!statusState.nextPollTime && (now > statusState.nextPollTime + 30);
+    const isStale = statusState.authError || (!!statusState.nextPollTime && (now > statusState.nextPollTime + 30));
     els.usageSection.classList.toggle('stale', isStale);
     els.extraSection.classList.toggle('stale', isStale);
 
@@ -340,7 +448,9 @@ function tickStatusText() {
     if (statusState.refreshing) {
         parts.push(translations.status_refreshing);
     } else if (statusState.error) {
-        parts.push(statusState.error);
+        if (!statusState.authError) {
+            parts.push(statusState.error);
+        }
     } else if (secondsAgo >= 60 && statusState.nextPollTime) {
         const secondsUntil = Math.max(0, Math.floor(statusState.nextPollTime - now));
         if (secondsUntil > 0) {
@@ -349,7 +459,7 @@ function tickStatusText() {
     }
     els.statusText.textContent = parts.join(' \u00b7 ');
     // Errors are raw API messages that can overflow; reveal the full text on hover.
-    els.statusText.title = statusState.error ? els.statusText.textContent : '';
+    els.statusText.title = statusState.error && !statusState.authError ? els.statusText.textContent : '';
 }
 
 /**
@@ -418,6 +528,26 @@ function updateUsageBars(entries) {
             }
         }
     }
+    markGroupedEntries(entries);
+}
+
+/**
+ * Mark bars that share a reset time with an earlier entry as `grouped`.
+ *
+ * The stylesheet renders them as compact rows without a reset line of their
+ * own, so a run of quotas that reset together states the time once.  Chart
+ * entries are never grouped, but can open a group.
+ */
+function markGroupedEntries(entries) {
+    const seenResets = new Set();
+    for (let i = 0; i < entries.length; i++) {
+        const resetText = entries[i].reset_text;
+        const grouped = !entries[i].chart && !!resetText && seenResets.has(resetText);
+        els.usageBars.children[i].classList.toggle('grouped', grouped);
+        if (resetText) {
+            seenResets.add(resetText);
+        }
+    }
 }
 
 function createEntryHeader(entry) {
@@ -427,7 +557,7 @@ function createEntryHeader(entry) {
     label.textContent = entry.label;
     const pct = document.createElement('span');
     pct.className = 'bar-pct';
-    pct.textContent = entry.pct_text;
+    setPercentText(pct, entry.pct_text);
     header.append(label, pct);
 
     return header;
@@ -475,7 +605,7 @@ function createBarElement(entry) {
 }
 
 function updateBarElement(div, entry) {
-    div.querySelector('.bar-pct').textContent = entry.pct_text;
+    setPercentText(div.querySelector('.bar-pct'), entry.pct_text);
 
     const fill = div.querySelector('.bar-fill');
     fill.style.width = `${entry.fill_pct * 100}%`;
@@ -555,7 +685,7 @@ function createChartElement(entry) {
 
 function updateChartElement(div, entry) {
     div.chartData = entry.chart;
-    div.querySelector('.bar-pct').textContent = entry.pct_text;
+    setPercentText(div.querySelector('.bar-pct'), entry.pct_text);
     div.querySelector('.reset-text').textContent = entry.reset_text;
     div.querySelector('.forecast-summary').textContent = entry.chart.summary;
     drawChart(div.querySelector('.forecast-chart'), entry.chart);
@@ -613,7 +743,7 @@ function drawChart(svg, forecast) {
     }
 
     children.push(svgElement('line', { class: 'now', x1: nowX, x2: nowX, y1: top, y2: bottom }));
-    const nowLabel = svgElement('text', { class: 'axis-text', x: nowX, y: height - 3, 'text-anchor': 'middle' });
+    const nowLabel = svgElement('text', { class: 'axis-text now-label', x: nowX, y: height - 3, 'text-anchor': 'middle' });
     nowLabel.textContent = translations.forecast_now;
     children.push(nowLabel);
 
